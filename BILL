@@ -1,0 +1,200 @@
+<h1>BILLIONS NETWORK</h1>
+<div class="score-board">
+Score: <span id="score">0</span> BILL
+</div>
+
+<div class="menu-screen">
+  <div class="menu-bg"></div>
+  <h2 class="menu-title">BILLIONS NETWORK</h2>
+  <button id="start-game">PLAY</button>
+</div>
+
+<div class="game-container" style="display:none;">
+  <div id="background"></div>
+  <div id="ground"></div>
+  <div id="player"></div>
+  <div id="enemy"></div>
+  <div id="coins-container"></div>
+</div>
+<p class="instructions">
+Use ↑ to jump, ← → to move, Space to shoot
+</p>
+
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+body { margin:0; padding:0; font-family:'Press Start 2P', cursive; background:#000; display:flex; flex-direction:column; align-items:center; }
+h1 { color:#fff; text-shadow:2px 2px #000; margin-top:20px; }
+.score-board { margin:10px; font-size:18px; font-weight:bold; color:#fff; text-shadow:1px 1px #000; }
+.instructions { color:#fff; text-shadow:1px 1px #000; }
+
+/* شاشة البداية */
+.menu-screen {
+  width: 800px; height: 400px; position:relative;
+  display: flex; justify-content: center; align-items: center;
+  flex-direction: column;
+  overflow:hidden; border: 3px solid #333; border-radius: 10px; margin-bottom:10px;
+}
+.menu-bg {
+  position:absolute; top:0; left:0; width:100%; height:100%;
+  background: linear-gradient(270deg, #ff0055, #5500ff, #00ffff, #ff0055);
+  background-size: 600% 600%;
+  animation: bgAnimation 15s ease infinite;
+  z-index:0;
+}
+@keyframes bgAnimation { 0% {background-position:0% 50%;} 50% {background-position:100% 50%;} 100% {background-position:0% 50%;} }
+.menu-title { z-index:1; color:#fff; font-size:28px; text-shadow: 3px 3px #000; margin-bottom:20px; animation: titlePulse 1.5s infinite alternate;}
+@keyframes titlePulse { 0% {transform: scale(1);} 100% {transform: scale(1.1);} }
+#start-game { z-index:1; font-family:'Press Start 2P', cursive; font-size: 24px; padding: 20px 40px; cursor:pointer; background:#fff; color:#000; border:none; border-radius:5px; box-shadow:0 0 20px #fff; animation: buttonGlow 1.5s infinite alternate;}
+@keyframes buttonGlow { 0%{box-shadow:0 0 10px #fff;} 100%{box-shadow:0 0 30px #fff;} }
+
+.game-container {
+  position: relative; width: 800px; height: 400px; overflow: hidden; border:3px solid #333; border-radius:10px; background: #000;
+}
+#background { position:absolute; width:1600px; height:400px; background-image: url('https://i.imgur.com/CDb1W4B.jpeg'); background-size:cover; background-repeat:repeat-x; left:0; top:0; z-index:0; }
+#ground { position:absolute; bottom:0; left:0; width:1600px; height:50px; background:#654321; z-index:1; }
+
+#player { position:absolute; width:70px; height:70px; bottom:50px; left:100px; z-index:2; background-image:url('https://i.imgur.com/aGt1yQR.png'); background-size:cover; transform-origin:center bottom; }
+#enemy { position:absolute; width:60px; height:60px; bottom:50px; left:800px; z-index:2; background-image:url('https://i.imgur.com/Jalgume.png'); background-size:cover; }
+#coin { position:absolute; width:30px; height:30px; z-index:2; background-image:url('https://i.imgur.com/Bgy18H3.png'); background-size:cover; }
+
+.bullet { position:absolute; width:15px; height:5px; background:red; z-index:3; }
+
+.game-over { position:absolute; width:100%; height:100%; background:rgba(0,0,0,0.7); color:#fff; font-size:36px; display:flex; flex-direction:column; justify-content:center; align-items:center; top:0; left:0; z-index:10; }
+#play-again { margin-top:20px; padding:10px 20px; font-family:'Press Start 2P', cursive; font-size:16px; cursor:pointer; background:#fff; color:#000; border:none; border-radius:5px; }
+@keyframes shake {0% {transform:translate(1px,1px) rotate(0deg);}20%{transform:translate(-1px,-2px) rotate(-1deg);}40%{transform:translate(-3px,0) rotate(1deg);}60%{transform:translate(3px,2px) rotate(0deg);}80%{transform:translate(1px,-1px) rotate(1deg);}100%{transform:translate(-1px,2px) rotate(-1deg);}}
+.shake { animation: shake 0.5s; }
+/* نفس CSS السابق مع تعديل #coins-container */
+#coins-container { position:absolute; width:800px; height:400px; z-index:2; }
+.coin { position:absolute; width:30px; height:30px; background-image:url('https://i.imgur.com/Bgy18H3.png'); background-size:cover; }
+
+const player = document.getElementById("player");
+const enemy = document.getElementById("enemy");
+const background = document.getElementById("background");
+const scoreDisplay = document.getElementById("score");
+const coinsContainer = document.getElementById("coins-container");
+const groundHeight = 50;
+
+let playerBottom = groundHeight;
+let velocityY = 0;
+let jumpCount = 0;
+let score = 0;
+let gameOver = false;
+let gameSpeed = 2.5;
+let bullets = [];
+let coins = [];
+let backgroundPosition = 0;
+
+// الأصوات
+const sounds = {
+    jump: new Audio("https://www.soundjay.com/buttons/sounds/button-16.mp3"),
+    coin: new Audio("https://www.soundjay.com/buttons/sounds/button-10.mp3"),
+    shoot: new Audio("https://www.soundjay.com/buttons/sounds/button-09.mp3"),
+    enemyHit: new Audio("https://www.soundjay.com/buttons/sounds/button-2.mp3"),
+    gameOver: new Audio("https://www.soundjay.com/buttons/sounds/button-3.mp3"),
+    evilLaugh: new Audio("https://www.soundjay.com/human/sounds/evil-laugh-1.mp3")
+};
+
+const keys = {};
+document.addEventListener('keydown', e => keys[e.code] = true);
+document.addEventListener('keyup', e => keys[e.code] = false);
+
+document.getElementById("start-game").addEventListener("click", startGame);
+
+function startGame(){
+    gameOver=false; score=0; scoreDisplay.textContent=score;
+    playerBottom=groundHeight; player.style.bottom=playerBottom+"px"; player.style.left="100px";
+    velocityY=0; jumpCount=0;
+    enemy.style.left="800px";
+    bullets.forEach(b=>b.remove()); bullets=[];
+    coins.forEach(c=>c.remove()); coins=[];
+    document.querySelector(".game-container").style.display="block";
+    document.querySelector(".menu-screen").style.display="none";
+    const go = document.querySelector(".game-over"); if(go) go.remove();
+    spawnCoins(); // spawn initial coins
+    requestAnimationFrame(gameLoop);
+}
+
+// القفز
+function jump(){ if(gameOver) return; if(jumpCount>=2) return; jumpCount++; velocityY=25; sounds.jump.currentTime=0; sounds.jump.play(); }
+
+// إطلاق النار
+function shoot(){ if(gameOver) return; const bullet=document.createElement("div"); bullet.className="bullet"; bullet.style.left=parseInt(player.style.left)+70+"px"; bullet.style.bottom=playerBottom+30+"px"; document.querySelector(".game-container").appendChild(bullet); bullets.push(bullet); sounds.shoot.currentTime=0; sounds.shoot.play(); }
+
+// spawn coins بشكل دائم
+function spawnCoins(){
+    const numCoins = 5 + Math.floor(Math.random()*3);
+    for(let i=0;i<numCoins;i++){
+        const coin = document.createElement("div");
+        coin.className="coin";
+        coin.style.left = (400 + i*70 + Math.random()*50) + "px";
+        coin.style.bottom = groundHeight + 50 + Math.random()*100 + "px";
+        coinsContainer.appendChild(coin);
+        coins.push(coin);
+    }
+}
+
+// تحديث الخلفية حسب المرحلة
+function updateBackgroundColor(){
+    if(score<100) background.style.filter="hue-rotate(0deg) brightness(1)";
+    else if(score>=100 && score<300) background.style.filter="hue-rotate(270deg) brightness(1.2)"; // أرجواني
+    else if(score>=300 && score<500) background.style.filter="hue-rotate(100deg) brightness(1.2)"; // أخضر
+    else if(score>=500 && score<800) background.style.filter="hue-rotate(200deg) brightness(1.2)"; // أزرق
+    else if(score>=800) background.style.filter="hue-rotate(0deg) brightness(1.5)"; // أحمر
+}
+
+// Game Over
+function gameOverEffect(){ if(gameOver) return; sounds.gameOver.currentTime=0; sounds.gameOver.play(); sounds.evilLaugh.currentTime=0; sounds.evilLaugh.play(); const container=document.querySelector(".game-container"); container.classList.add("shake"); setTimeout(()=>container.classList.remove("shake"),500); endGame();}
+function endGame(){ gameOver=true; const div=document.createElement("div"); div.className="game-over"; div.innerHTML=`Game Over! Score: ${score} <button id="play-again">Play Again</button>`; document.querySelector(".game-container").appendChild(div); document.getElementById("play-again").addEventListener("click", startGame);}
+
+// اللعبة الرئيسية
+function gameLoop(){
+    if(gameOver) return;
+
+    // حركة اللاعب + اتجاهه
+    if(keys["ArrowRight"]){ let newLeft=parseInt(player.style.left)+5; if(newLeft<700) player.style.left=newLeft+"px"; player.style.transform="scaleX(1)";}
+    if(keys["ArrowLeft"]){ let newLeft=parseInt(player.style.left)-5; if(newLeft>0) player.style.left=newLeft+"px"; player.style.transform="scaleX(-1)";}
+    if(keys["ArrowUp"]) jump();
+    if(keys["Space"]){ if(!keys["SpacePressed"]){ shoot(); keys["SpacePressed"]=true; } } else keys["SpacePressed"]=false;
+
+    // الجاذبية
+    if(playerBottom>groundHeight||velocityY>0){ velocityY-=1.5; playerBottom+=velocityY; if(playerBottom<groundHeight){playerBottom=groundHeight; velocityY=0; jumpCount=0;} player.style.bottom=playerBottom+"px";}
+
+    // تحريك الخلفية
+    backgroundPosition-=gameSpeed; if(backgroundPosition<=-800) backgroundPosition=0;
+    background.style.left=backgroundPosition+"px";
+    updateBackgroundColor();
+
+    // تحريك العدو
+    let enemyLeft=parseInt(enemy.style.left); enemyLeft-=gameSpeed; if(enemyLeft<-50) enemyLeft=800+Math.random()*200; enemy.style.left=enemyLeft+"px";
+    if(enemyLeft-parseInt(player.style.left)<200) enemy.style.transform="scaleX(1)"; else enemy.style.transform="scaleX(-1)";
+
+    // الرصاص يصطدم بالعدو
+    bullets.forEach((b,i)=>{ const bRect=b.getBoundingClientRect(); const eRect=enemy.getBoundingClientRect(); 
+        if(bRect.right>eRect.left && bRect.left<eRect.right && bRect.bottom>eRect.top && bRect.top<eRect.bottom){
+            score+=20; scoreDisplay.textContent=score;
+            b.remove(); bullets.splice(i,1);
+            enemy.style.left = 800 + Math.random()*200 + "px";
+            sounds.enemyHit.currentTime=0; sounds.enemyHit.play();
+        }
+        b.style.left=parseInt(b.style.left)+10+"px";
+        if(parseInt(b.style.left)>800){ b.remove(); bullets.splice(i,1);}
+    });
+
+    // جمع العملات دائمًا
+    coins.forEach(c=>{
+        c.style.left = parseInt(c.style.left)-gameSpeed + "px";
+        const pRect=player.getBoundingClientRect(); const cRect=c.getBoundingClientRect();
+        if(pRect.right>cRect.left && pRect.left<cRect.right && pRect.bottom>cRect.top && pRect.top<cRect.bottom){
+            score+=10; scoreDisplay.textContent=score; sounds.coin.currentTime=0; sounds.coin.play();
+            c.style.left = 800 + Math.random()*50 + "px"; // تعيد الظهور بدلاً من الاختفاء
+            c.style.bottom = groundHeight + 50 + Math.random()*100 + "px";
+        }
+    });
+
+    // اصطدام العدو
+    const eRect=enemy.getBoundingClientRect();
+    const pRect=player.getBoundingClientRect();
+    if(pRect.right>eRect.left && pRect.left<eRect.right && pRect.bottom>eRect.top && pRect.top<eRect.bottom){ gameOverEffect(); }
+
+    requestAnimationFrame(gameLoop);
+}
